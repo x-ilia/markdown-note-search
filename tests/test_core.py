@@ -24,6 +24,44 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(search(Path(tmp), "!!!"), [])
             self.assertEqual(search(Path(tmp), "missing"), [])
 
+    def test_excerpts_show_the_first_matching_token(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            padding = "word " * 60
+            for text, expected, left, right in [
+                ("PYTHON " + padding, "PYTHON", False, True),
+                ("pythonic " + padding + "foo_Café " + padding + "Python", "foo_Café", True, True),
+                (padding + "Straße", "Straße", True, False),
+            ]:
+                with self.subTest(expected=expected):
+                    (root / "note.md").write_text(text, encoding="utf-8")
+                    excerpt = search(root, "python STRASSE café")[0]["excerpt"]
+                    self.assertIn(expected, excerpt)
+                    self.assertLessEqual(len(excerpt), 160)
+                    self.assertEqual(excerpt.startswith("…"), left)
+                    self.assertEqual(excerpt.endswith("…"), right)
+
+    def test_casefold_expansion_does_not_shift_excerpt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = "ß " * 200 + "İstanbul " + "after " * 50
+            (root / "note.md").write_text(text, encoding="utf-8")
+            self.assertIn("İstanbul", search(root, "stanbul")[0]["excerpt"])
+
+    def test_excerpt_collapses_whitespace_and_keeps_long_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "note.md"
+            path.write_text("# Header\n" + " \t\n" * 200 + "Hello", encoding="utf-8")
+            self.assertEqual(search(root, "hello")[0], {
+                "path": "note.md", "title": "Header", "score": 0.5, "excerpt": "# Header Hello",
+            })
+            token = "X" * 150
+            path.write_text("before " * 40 + token + " after" * 40, encoding="utf-8")
+            excerpt = search(root, token)[0]["excerpt"]
+            self.assertIn(token, excerpt)
+            self.assertLessEqual(len(excerpt), 160)
+
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):
             search(Path("missing-directory"), "query")
