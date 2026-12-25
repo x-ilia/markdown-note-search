@@ -11,6 +11,7 @@ Requires Python 3.11 or newer. From the repository root:
 
 ```sh
 python -m note_search examples/notes "python"
+python -m note_search examples/notes "argparse pathlib"
 python -m unittest discover -s tests -v
 ```
 
@@ -30,6 +31,12 @@ and ranks matches by normalized term frequency with smoothed inverse document fr
 This is lexical search, without embeddings, stemming or fuzzy matching. Ties sort by path.
 JSON output contains path, title, score and excerpt. Exit codes: 0 success (including
 no matches), 2 invalid input or unreadable files. The index is rebuilt in memory per query.
+
+The excerpt shows context around the first matching token in document order.
+For example, the second query above finds `pathlib` before `argparse`. Excerpts
+preserve the original casing, collapse runs of whitespace to a single space and
+use at most 160 characters including an ellipsis at each truncated edge.
+If a token itself exceeds the available space, the excerpt shows its beginning.
 
 ## Layout
 

@@ -6,8 +6,41 @@ import math
 from pathlib import Path
 import re
 
+TOKEN = re.compile(r"[^\W_]+")
+EXCERPT_LIMIT = 160
+
 def tokenize(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
+    return TOKEN.findall(text.casefold())
+
+def _excerpt(text: str, terms: set[str]) -> str:
+    text = " ".join(text.split())
+    if len(text) <= EXCERPT_LIMIT:
+        return text
+
+    # A scored document has at least one matching token. Use the same boundaries
+    # as tokenize(), then map back to the original casing for display.
+    folded = text.casefold()
+    hit = next(match for match in TOKEN.finditer(folded) if match.group() in terms)
+    start, end = hit.span()
+    if len(folded) != len(text):
+        # One character can expand into several, e.g. ß becomes ss.
+        offset = 0
+        for index, char in enumerate(text):
+            width = len(char.casefold())
+            if offset <= hit.start() < offset + width:
+                start = index
+            offset += width
+            if offset >= hit.end():
+                end = index + 1
+                break
+
+    room = EXCERPT_LIMIT - 2  # Reserve an ellipsis at each edge.
+    left = max(0, start - max(0, room - (end - start)) // 2)
+    if left == 0:
+        return text[:EXCERPT_LIMIT - 1].rstrip() + "…"
+    if left + room >= len(text):
+        return "…" + text[-(EXCERPT_LIMIT - 1):].lstrip()
+    return "…" + text[left:left + room].strip() + "…"
 
 def search(root: Path, query: str, limit: int = 5) -> list[dict]:
     if limit < 1:
@@ -33,7 +66,7 @@ def search(root: Path, query: str, limit: int = 5) -> list[dict]:
             title = next((line.lstrip("# ").strip() for line in text.splitlines()
                           if line.startswith("# ")), path.stem)
             results.append({"path": path.relative_to(root).as_posix(), "title": title,
-                            "score": round(score, 6), "excerpt": " ".join(text.split())[:160]})
+                            "score": round(score, 6), "excerpt": _excerpt(text, terms)})
     return sorted(results, key=lambda row: (-row["score"], row["path"]))[:limit]
 
 def main(argv: list[str] | None = None) -> int:
